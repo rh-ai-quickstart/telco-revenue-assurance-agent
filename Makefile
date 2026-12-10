@@ -10,11 +10,15 @@
 VENV   := .venv
 PYTHON := $(VENV)/bin/python3
 PIP    := $(VENV)/bin/pip3
+VENV_STAMP := $(VENV)/.ready
+# Resolve symlinked interpreters before venv records its base path.
+VENV_CREATOR = $(shell python3.12 -c 'import os, sys; print(os.path.realpath(sys.executable))')
 
-venv: $(VENV)
+venv: $(VENV_STAMP)
 
-$(VENV):
-	python3.12 -m venv $(VENV)
+$(VENV_STAMP):
+	"$(VENV_CREATOR)" -m venv $(VENV)
+	touch $@
 
 # ── Credentials and namespace — override at the command line ───────────────────
 # Example: make deploy PGVECTOR_PASSWORD=secret S3_SECRET_KEY=s4secret
@@ -190,7 +194,7 @@ lint:
 # Download datasets from Hugging Face and upload to the S3 bucket.
 # Credentials are read directly from the my-data-connection secret in the namespace.
 # Requires: pip install datasets boto3 pandas
-upload-datasets: $(VENV)
+upload-datasets: $(VENV_STAMP)
 	$(PIP) install -q datasets boto3 pandas
 	@echo "Uploading datasets to $(S3_EXTERNAL_ENDPOINT) (credentials hidden)"
 	@AWS_S3_ENDPOINT=$(S3_EXTERNAL_ENDPOINT) \
@@ -206,7 +210,7 @@ upload-datasets: $(VENV)
 # Prerequisites: training datasets must exist in s3://$(S3_BUCKET)/data/
 # Requires: pip install kfp kfp-kubernetes python-dotenv
 
-run-pipeline-churn: $(VENV)
+run-pipeline-churn: $(VENV_STAMP)
 	$(PIP) install -q kfp kfp-kubernetes python-dotenv
 	@KUBEFLOW_ENDPOINT=$(KFP_ENDPOINT) \
 	BEARER_TOKEN=$${BEARER_TOKEN:-$$(oc whoami -t 2>/dev/null)} \
@@ -214,7 +218,7 @@ run-pipeline-churn: $(VENV)
 	$(if $(IMAGE_REGISTRY),BASE_IMAGE=$(IMAGE_REGISTRY)/$(IMAGE_PREFIX)-pipeline-base:$(IMAGE_TAG)) \
 	  $(PYTHON) demo/pipelines/03-telco-churn-kfp-pipeline.py
 
-run-pipeline-fraud: $(VENV)
+run-pipeline-fraud: $(VENV_STAMP)
 	$(PIP) install -q kfp kfp-kubernetes python-dotenv
 	@KUBEFLOW_ENDPOINT=$(KFP_ENDPOINT) \
 	BEARER_TOKEN=$${BEARER_TOKEN:-$$(oc whoami -t 2>/dev/null)} \
@@ -222,7 +226,7 @@ run-pipeline-fraud: $(VENV)
 	$(if $(IMAGE_REGISTRY),BASE_IMAGE=$(IMAGE_REGISTRY)/$(IMAGE_PREFIX)-pipeline-base:$(IMAGE_TAG)) \
 	  $(PYTHON) demo/pipelines/01-telco-revass-randomforest-pipeline.py
 
-run-pipeline-qoe: $(VENV)
+run-pipeline-qoe: $(VENV_STAMP)
 	$(PIP) install -q kfp kfp-kubernetes python-dotenv
 	@KUBEFLOW_ENDPOINT=$(KFP_ENDPOINT) \
 	BEARER_TOKEN=$${BEARER_TOKEN:-$$(oc whoami -t 2>/dev/null)} \
@@ -234,7 +238,7 @@ run-pipelines: run-pipeline-churn run-pipeline-fraud run-pipeline-qoe
 
 # Poll KFP until all three experiments (churn, revass, starlink-qoe) have a SUCCEEDED run.
 # Usable standalone: make verify-run-pipelines
-verify-run-pipelines: $(VENV)
+verify-run-pipelines: $(VENV_STAMP)
 	$(PIP) install -q kfp
 	@KUBEFLOW_ENDPOINT=$(KFP_ENDPOINT) \
 	BEARER_TOKEN=$${BEARER_TOKEN:-$$(oc whoami -t 2>/dev/null)} \
