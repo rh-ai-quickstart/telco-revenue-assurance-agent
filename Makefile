@@ -1,6 +1,6 @@
 .SUFFIXES:
 
-.PHONY: build deploy deploy-all deploy-infra deploy-storage deploy-app maybe-deploy-llm \
+.PHONY: deploy deploy-all deploy-infra deploy-storage deploy-app maybe-deploy-llm \
         undeploy undeploy-all undeploy-infra undeploy-app test lint \
         venv upload-datasets verify-run-pipelines \
         run-pipelines run-pipeline-churn run-pipeline-fraud run-pipeline-qoe \
@@ -104,8 +104,6 @@ version:
 	@echo "$(VERSION)"
 
 # ── CI image build/push targets (used by build-and-push workflow) ──────────────
-# Builds all application images with docker. Distinct from the OpenShift
-# build target which requires a cluster (oc start-build).
 build-all-images:
 	docker build --no-cache -t $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)-backend:$(VERSION) -f backend/Dockerfile .
 	docker build -t $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)-data-fetch:$(VERSION)      tools/data-fetch/
@@ -131,10 +129,6 @@ push-all-images:
 # Example: make helm-install-test IMAGE_REGISTRY=localhost:5001 IMAGE_TAG=0.1.0 NAMESPACE=test
 helm-install-test:
 	$(MAKE) -C deploy deploy-app $(DEPLOY_FLAGS)
-
-# ── OpenShift in-cluster build (requires oc login + BuildConfig) ───────────────
-build:
-	$(MAKE) -C deploy build-all NAMESPACE=$(NAMESPACE)
 
 # Phase 1a: storage layer only (S4 + pgvector + data-gen). Verified before proceeding.
 deploy-storage:
@@ -259,6 +253,3 @@ deploy-%:
 
 undeploy-%:
 	$(MAKE) -C deploy undeploy-$* NAMESPACE=$(NAMESPACE)
-
-build-%:
-	$(MAKE) -C deploy build-$* NAMESPACE=$(NAMESPACE)
