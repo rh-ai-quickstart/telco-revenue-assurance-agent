@@ -12,7 +12,6 @@ PGVECTOR_DBNAME   ?= postgres
 DB_SECRET         ?= database-secret
 # PGVECTOR_IMAGE: pre-seeded PostgreSQL image (data already generated).
 # When set, deploy-pgvector uses this image and deploy-all skips deploy-data-gen.
-# Build with: make build-pgvector-seeded (see docs)
 # Example: make deploy PGVECTOR_IMAGE=quay.io/rh-ai-quickstart/telco-revenue-assurance-agent-pgvector:latest
 PGVECTOR_IMAGE    ?= $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)-pgvector:$(IMAGE_TAG)
 # Split repo and tag so the chart doesn't double-append the tag.
@@ -49,8 +48,7 @@ override IMAGE_PREFIX := telco-revenue-assurance-agent
 # Compute full image repository for a given suffix (empty when IMAGE_REGISTRY unset)
 img = $(if $(IMAGE_REGISTRY),$(IMAGE_REGISTRY)/$(IMAGE_PREFIX)-$(1))
 
-# Default scoring image: external registry when set, internal otherwise.
-SCORING_IMAGE ?= $(if $(IMAGE_REGISTRY),$(IMAGE_REGISTRY)/$(IMAGE_PREFIX)-scoring:$(IMAGE_TAG),image-registry.openshift-image-registry.svc:5000/$(NAMESPACE)/scoring:latest)
+SCORING_IMAGE ?= $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)-scoring:$(IMAGE_TAG)
 
 # ── LLM service ────────────────────────────────────────────────────────────────
 # LLM_URL: vLLM-compatible base URL for OGX-AI.  Can be in-cluster or external.
@@ -113,9 +111,7 @@ _check_local_model = $(if $(LLM_URL),true,test -n "$(_model_id)" || { \
 OGX_MODEL_ID   ?= $(LLM_MODEL_KEY)/$(_model_id)
 
 # ── Phony targets ──────────────────────────────────────────────────────────────
-.PHONY: build-all deploy-all deploy-storage deploy-app undeploy-all \
-        build-backend build-data-fetch build-data-generator \
-        build-frontend build-pipeline-base build-predictor build-scoring \
+.PHONY: deploy-all deploy-storage deploy-app undeploy-all \
         deploy-namespace deploy-secrets deploy-data-connection deploy-pgvector \
         deploy-serving deploy-serving-rbac deploy-serving-churn deploy-serving-fraud deploy-serving-starlink-qoe \
         deploy-data-gen deploy-data-fetch deploy-predictor \
@@ -133,40 +129,6 @@ OGX_MODEL_ID   ?= $(LLM_MODEL_KEY)/$(_model_id)
         undeploy-ogx-ai undeploy-pipelines undeploy-backend \
         undeploy-scoring undeploy-frontend \
         undeploy-data-connection
-
-# ── Build targets ───────────────────────────────────────────────────────────────
-# Apply ImageStream + BuildConfig manifests then start binary builds.
-# Run from the repo root.
-
-build-all: build-backend build-data-fetch build-data-generator build-frontend build-pipeline-base build-predictor build-scoring
-
-build-backend:
-	oc apply -f build/backend/build.yaml -n $(NAMESPACE)
-	oc start-build telco-backend --from-dir=.. --follow -n $(NAMESPACE)
-
-build-data-fetch:
-	oc apply -f build/tools/data-fetch/build.yaml -n $(NAMESPACE)
-	oc start-build data-fetch-tool --from-dir=../tools/data-fetch/ --follow -n $(NAMESPACE)
-
-build-data-generator:
-	oc apply -f build/data-generator/build.yaml -n $(NAMESPACE)
-	oc start-build data-generator --from-dir=../data-generator/ --follow -n $(NAMESPACE)
-
-build-frontend:
-	oc apply -f build/frontend/build.yaml -n $(NAMESPACE)
-	oc start-build telco-frontend --from-dir=../frontend/ --follow -n $(NAMESPACE)
-
-build-predictor:
-	oc apply -f build/tools/predictor/build.yaml -n $(NAMESPACE)
-	oc start-build predictor --from-dir=../tools/predictor/ --follow -n $(NAMESPACE)
-
-build-pipeline-base:
-	oc apply -f build/pipeline-base/build.yaml -n $(NAMESPACE)
-	oc start-build pipeline-base --from-dir=../demo/pipeline-base/ --follow -n $(NAMESPACE)
-
-build-scoring:
-	oc apply -f build/scoring/build.yaml -n $(NAMESPACE)
-	oc start-build scoring --from-dir=../scoring/ --follow -n $(NAMESPACE)
 
 # ── Deploy targets (individual) ─────────────────────────────────────────────────
 # Each target can be run standalone. deploy-all chains them in dependency order.
